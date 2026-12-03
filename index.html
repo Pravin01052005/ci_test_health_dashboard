@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CI/CD Test Health & Quality Metrics Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg-main: #0b1120;
+      --bg-card: #131c31;
+      --border: #24324d;
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --purple: #a855f7;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    }
+
+    body {
+      background: var(--bg-main);
+      color: var(--text-main);
+      padding: 24px;
+      line-height: 1.5;
+    }
+
+    .wrapper {
+      max-width: 1280px;
+      margin: 0 auto;
+    }
+
+    /* Header & Filters */
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding-bottom: 20px;
+      margin-bottom: 24px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand h1 {
+      font-size: 1.6rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand p {
+      color: var(--text-muted);
+      font-size: 0.9rem;
+    }
+
+    .badge-live {
+      background: rgba(34, 197, 94, 0.15);
+      color: var(--green);
+      font-size: 0.75rem;
+      padding: 3px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(34, 197, 94, 0.35);
+    }
+
+    .filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    select {
+      background: var(--bg-card);
+      color: var(--text-main);
+      border: 1px solid var(--border);
+      padding: 9px 14px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      outline: none;
+      transition: border-color 0.2s ease;
+    }
+
+    select:hover, select:focus {
+      border-color: var(--accent);
+    }
+
+    /* KPI Cards */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 18px;
+      margin-bottom: 24px;
+    }
+
+    .kpi-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+
+    .kpi-card:hover {
+      transform: translateY(-3px);
+      border-color: var(--accent);
+    }
+
+    .kpi-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: var(--text-muted);
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+
+    .kpi-value {
+      font-size: 1.9rem;
+      font-weight: 800;
+      margin-bottom: 4px;
+    }
+
+    .kpi-meta {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    /* Anomaly & Insights Summary Panel */
+    .insights-panel {
+      background: linear-gradient(135deg, #131c31 0%, #192540 100%);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 24px;
+    }
+
+    .insights-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    .insights-header h2 {
+      font-size: 1.1rem;
+      font-weight: 700;
+    }
+
+    .insight-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 12px;
+    }
+
+    .insight-item {
+      background: rgba(11, 17, 32, 0.65);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-size: 0.88rem;
+    }
+
+    .insight-item.anomaly {
+      border-left: 3px solid var(--red);
+    }
+
+    .insight-item.warning {
+      border-left: 3px solid var(--amber);
+    }
+
+    .insight-item.healthy {
+      border-left: 3px solid var(--green);
+    }
+
+    .tag {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 2px 7px;
+      border-radius: 4px;
+      margin-bottom: 5px;
+    }
+
+    .tag-red { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+    .tag-amber { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
+    .tag-green { background: rgba(34, 197, 94, 0.2); color: #86efac; }
+
+    /* Charts Grid */
+    .charts-grid {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 20px;
+      margin-bottom: 20px;
+    }
+
+    .charts-bottom {
+      display: grid;
+      grid-template-columns: 1fr;
+    }
+
+    @media (max-width: 920px) {
+      .charts-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .chart-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+
+    .chart-card h3 {
+      font-size: 1.05rem;
+      margin-bottom: 4px;
+    }
+
+    .chart-card p {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      margin-bottom: 16px;
+    }
+
+    .canvas-box {
+      position: relative;
+      height: 280px;
+      width: 100%;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrapper">
+    <header>
+      <div class="brand">
+        <h1>CI Test Health & Quality Monitor <span class="badge-live">Pipeline: main</span></h1>
+        <p>30-Day Continuous Integration Test Telemetry, Defect Density & Coverage Analytics</p>
+      </div>
+      <div class="filters">
+        <select id="suiteFilter" aria-label="Filter by Test Type">
+          <option value="all">Test Type: All Suites</option>
+          <option value="unit">Unit Tests (Jest / PyTest)</option>
+          <option value="integration">Integration Tests (API / DB)</option>
+          <option value="system">System / E2E Tests (Playwright)</option>
+        </select>
+        <select id="daysFilter" aria-label="Filter by Time Period">
+          <option value="30">Time Period: Last 30 Days</option>
+          <option value="14">Time Period: Last 14 Days</option>
+          <option value="7">Time Period: Last 7 Days</option>
+        </select>
+      </div>
+    </header>
+
+    <!-- Top KPI Metrics -->
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-top">
+          <span>Overall Test Pass Rate</span>
+          <span id="passRateStatus">Target: ≥95%</span>
+        </div>
+        <div class="kpi-value" id="kpiPassRate">94.8%</div>
+        <div class="kpi-meta" id="kpiTotalRuns">0 total tests executed</div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-top">
+          <span>Defect Density</span>
+          <span>Per 1,000 LOC</span>
+        </div>
+        <div class="kpi-value" id="kpiDefectDensity">0.42</div>
+        <div class="kpi-meta" id="kpiDefectsTotal">0 defects logged in window</div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-top">
+          <span>Avg Execution Time</span>
+          <span>CI Build Duration</span>
+        </div>
+        <div class="kpi-value" id="kpiExecTime">142s</div>
+        <div class="kpi-meta">Parallelized across 4 runner nodes</div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-top">
+          <span>Code Coverage</span>
+          <span>Target: ≥85%</span>
+        </div>
+        <div class="kpi-value" id="kpiCoverage">87.4%</div>
+        <div class="kpi-meta" id="kpiCoverageDelta">+2.1% vs previous cycle</div>
+      </div>
+    </section>
+
+    <!-- Automated Anomaly & Insights Summary Panel -->
+    <section class="insights-panel">
+      <div class="insights-header">
+        <h2>Automated Pipeline Insights & Anomaly Detection</h2>
+        <span style="font-size: 0.82rem; color: var(--text-muted);" id="releaseReadiness">Release Readiness: Evaluating...</span>
+      </div>
+      <div class="insight-list" id="insightList"></div>
+    </section>
+
+    <!-- Main Charts Row -->
+    <section class="charts-grid">
+      <div class="chart-card">
+        <h3>Pass Rate & Code Coverage Trend</h3>
+        <p>Daily percentage tracking across CI pipeline builds (flags drops below 90%)</p>
+        <div class="canvas-box">
+          <canvas id="trendChart"></canvas>
+        </div>
+      </div>
+
+      <div class="chart-card">
+        <h3>Test Execution Outcome Distribution</h3>
+        <p>Aggregate breakdown of Passed, Failed, and Skipped cases</p>
+        <div class="canvas-box">
+          <canvas id="pieChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bottom Bar Chart Row -->
+    <section class="charts-bottom">
+      <div class="chart-card">
+        <h3>Daily Test Runs & Defect Spikes Comparison</h3>
+        <p>Bar comparison of passed vs. failed test cases alongside defects found per build day</p>
+        <div class="canvas-box">
+          <canvas id="barChart"></canvas>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    // Generate realistic 30-day CI dataset with intentional anomalies on Day 12 & Day 24
+    const suiteConfigs = {
+      unit: { baseTests: 420, baseTime: 38, baseCov: 91.5, kloc: 45 },
+      integration: { baseTests: 180, baseTime: 95, baseCov: 84.0, kloc: 32 },
+      system: { baseTests: 75, baseTime: 210, baseCov: 78.5, kloc: 28 }
+    };
+
+    function generate30DayData() {
+      const records = [];
+      const today = new Date("2026-12-03");
+
+      for (let i = 29; i >= 0; i--) {
+        const d = new Date(today);
+        d.setDate(today.getDate() - i);
+        const dateStr = d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+        const dayIndex = 30 - i; // 1 to 30
+
+        ["unit", "integration", "system"].forEach((suite) => {
+          const cfg = suiteConfigs[suite];
+          const jitter = Math.floor(Math.random() * 16) - 8;
+          const total = cfg.baseTests + jitter;
+
+          // Inject realistic CI anomalies on Day 12 and Day 24
+          let failRate = suite === "unit" ? 0.02 : suite === "integration" ? 0.045 : 0.06;
+          if (dayIndex === 12) failRate += 0.14; // Major regression spike
+          if (dayIndex === 24) failRate += 0.09; // Minor flaky network spike
+
+          const failed = Math.max(1, Math.round(total * failRate));
+          const skipped = Math.max(1, Math.round(total * 0.02));
+          const passed = total - failed - skipped;
+          const defects = dayIndex === 12 ? Math.ceil(failed * 0.35) : Math.floor(failed * 0.15);
+          const execTime = cfg.baseTime + Math.floor(Math.random() * 14) - 5 + (dayIndex === 12 ? 25 : 0);
+          const coverage = +(cfg.baseCov + (dayIndex * 0.08) + (Math.random() * 1.2 - 0.6)).toFixed(1);
+
+          records.push({
+            dayIndex,
+            date: dateStr,
+            suite,
+            total,
+            passed,
+            failed,
+            skipped,
+            defects,
+            execTime,
+            coverage: Math.min(99.2, coverage),
+            kloc: cfg.kloc
+          });
+        });
+      }
+      return records;
+    }
+
+    const rawData = generate30DayData();
+    let trendChartInstance = null;
+    let pieChartInstance = null;
+    let barChartInstance = null;
+
+    function updateDashboard() {
+      const selectedSuite = document.getElementById("suiteFilter").value;
+      const selectedDays = parseInt(document.getElementById("daysFilter").value, 10);
+
+      // Filter by timeframe
+      const minDay = 30 - selectedDays + 1;
+      const filtered = rawData.filter(
+        (r) => r.dayIndex >= minDay && (selectedSuite === "all" || r.suite === selectedSuite)
+      );
+
+      // Aggregate by date for time-series charts
+      const byDateMap = new Map();
+      filtered.forEach((r) => {
+        if (!byDateMap.has(r.date)) {
+          byDateMap.set(r.date, {
+            date: r.date,
+            total: 0,
+            passed: 0,
+            failed: 0,
+            skipped: 0,
+            defects: 0,
+            execTimeSum: 0,
+            covSum: 0,
+            count: 0
+          });
+        }
+        const entry = byDateMap.get(r.date);
+        entry.total += r.total;
+        entry.passed += r.passed;
+        entry.failed += r.failed;
+        entry.skipped += r.skipped;
+        entry.defects += r.defects;
+        entry.execTimeSum += r.execTime;
+        entry.covSum += r.coverage;
+        entry.count += 1;
+      });
+
+      const dailySeries = Array.from(byDateMap.values()).map((d) => ({
+        ...d,
+        passRate: +((d.passed / d.total) * 100).toFixed(1),
+        avgCov: +(d.covSum / d.count).toFixed(1),
+        avgTime: Math.round(d.execTimeSum / d.count)
+      }));
+
+      // Overall KPI Calculations
+      const sumTotal = dailySeries.reduce((a, b) => a + b.total, 0);
+      const sumPassed = dailySeries.reduce((a, b) => a + b.passed, 0);
+      const sumFailed = dailySeries.reduce((a, b) => a + b.failed, 0);
+      const sumSkipped = dailySeries.reduce((a, b) => a + b.skipped, 0);
+      const sumDefects = dailySeries.reduce((a, b) => a + b.defects, 0);
+
+      const overallPassRate = ((sumPassed / sumTotal) * 100).toFixed(1);
+      const klocBase = selectedSuite === "all" ? 105 : suiteConfigs[selectedSuite].kloc;
+      const defectDensity = (sumDefects / klocBase).toFixed(2);
+      const avgExecTime = Math.round(
+        dailySeries.reduce((a, b) => a + b.avgTime, 0) / dailySeries.length
+      );
+      const latestCov = dailySeries[dailySeries.length - 1].avgCov;
+      const firstCov = dailySeries[0].avgCov;
+      const covDiff = (latestCov - firstCov).toFixed(1);
+
+      // Update KPI DOM
+      const passEl = document.getElementById("kpiPassRate");
+      passEl.textContent = `${overallPassRate}%`;
+      passEl.style.color = overallPassRate >= 94 ? "var(--green)" : overallPassRate >= 90 ? "var(--amber)" : "var(--red)";
+
+      document.getElementById("kpiTotalRuns").textContent = `${sumTotal.toLocaleString()} total tests executed`;
+      document.getElementById("kpiDefectDensity").textContent = defectDensity;
+      document.getElementById("kpiDefectsTotal").textContent = `${sumDefects} defects logged in window`;
+      document.getElementById("kpiExecTime").textContent = `${avgExecTime}s`;
+      document.getElementById("kpiCoverage").textContent = `${latestCov}%`;
+      document.getElementById("kpiCoverageDelta").textContent = `${covDiff >= 0 ? "+" : ""}${covDiff}% change in selected window`;
+
+      // Automated Anomaly & Insights Detection
+      renderInsights(dailySeries, overallPassRate, sumDefects, latestCov);
+
+      // Render Charts
+      renderCharts(dailySeries, sumPassed, sumFailed, sumSkipped);
+    }
+
+    function renderInsights(dailySeries, overallPassRate, sumDefects, latestCov) {
+      const list = document.getElementById("insightList");
+      const readiness = document.getElementById("releaseReadiness");
+      list.innerHTML = "";
+
+      // Detect sudden pass rate drops (< 90%)
+      const lowDays = dailySeries.filter((d) => d.passRate < 90);
+      const maxDefectDay = dailySeries.reduce((prev, curr) => (curr.defects > prev.defects ? curr : prev), dailySeries[0]);
+
+      if (lowDays.length > 0) {
+        const worst = lowDays.reduce((p, c) => (c.passRate < p.passRate ? c : p), lowDays[0]);
+        list.innerHTML += `
+          <div class="insight-item anomaly">
+            <span class="tag tag-red">Anomaly Detected</span>
+            <div><strong>Pass Rate Drop on ${worst.date}:</strong> Dropped to <strong>${worst.passRate}%</strong> (${worst.failed} failures). Investigate regression commits before merging.</div>
+          </div>
+        `;
+      } else {
+        list.innerHTML += `
+          <div class="insight-item healthy">
+            <span class="tag tag-green">Stable Build</span>
+            <div><strong>No Critical Pass Drops:</strong> All builds stayed above the 90% stability threshold in this window.</div>
+          </div>
+        `;
+      }
+
+      if (maxDefectDay.defects >= 5) {
+        list.innerHTML += `
+          <div class="insight-item warning">
+            <span class="tag tag-amber">Defect Spike</span>
+            <div><strong>Peak Defects on ${maxDefectDay.date}:</strong> ${maxDefectDay.defects} defects logged in a single cycle. Prioritize triage for failing modules.</div>
+          </div>
+        `;
+      } else {
+        list.innerHTML += `
+          <div class="insight-item healthy">
+            <span class="tag tag-green">Low Defect Rate</span>
+            <div><strong>Controlled Defect Velocity:</strong> Total of ${sumDefects} defects found; defect density remains within SLA limits.</div>
+          </div>
+        `;
+      }
+
+      list.innerHTML += `
+        <div class="insight-item ${latestCov >= 85 ? "healthy" : "warning"}">
+          <span class="tag ${latestCov >= 85 ? "tag-green" : "tag-amber"}">Coverage Health</span>
+          <div><strong>Current Coverage at ${latestCov}%:</strong> ${
+            latestCov >= 85
+              ? "Exceeds the 85% quality gate requirement for production deployment."
+              : "Below 85% target; add unit tests for uncovered branches."
+          }</div>
+        </div>
+      `;
+
+      const latestPass = dailySeries[dailySeries.length - 1].passRate;
+      if (latestPass >= 94 && latestCov >= 85) {
+        readiness.innerHTML = `Release Readiness: <strong style="color:var(--green)">GO (Healthy)</strong>`;
+      } else {
+        readiness.innerHTML = `Release Readiness: <strong style="color:var(--amber)">CAUTION (Review Failures)</strong>`;
+      }
+    }
+
+    function renderCharts(dailySeries, sumPassed, sumFailed, sumSkipped) {
+      const labels = dailySeries.map((d) => d.date);
+      const passRates = dailySeries.map((d) => d.passRate);
+      const coverages = dailySeries.map((d) => d.avgCov);
+      const passedData = dailySeries.map((d) => d.passed);
+      const failedData = dailySeries.map((d) => d.failed);
+      const defectData = dailySeries.map((d) => d.defects);
+
+      Chart.defaults.color = "#94a3b8";
+      Chart.defaults.borderColor = "#24324d";
+
+      // 1. Line Chart: Pass Rate & Coverage Trend
+      if (trendChartInstance) trendChartInstance.destroy();
+      trendChartInstance = new Chart(document.getElementById("trendChart"), {
+        type: "line",
+        data: {
+          labels,
+          datasets: [
+            {
+              label: "Pass Rate (%)",
+              data: passRates,
+              borderColor: "#38bdf8",
+              backgroundColor: "rgba(56, 189, 248, 0.12)",
+              fill: true,
+              tension: 0.35,
+              pointRadius: 3
+            },
+            {
+              label: "Code Coverage (%)",
+              data: coverages,
+              borderColor: "#a855f7",
+              backgroundColor: "transparent",
+              borderDash: [5, 5],
+              tension: 0.35,
+              pointRadius: 2
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: { min: 70, max: 100 }
+          }
+        }
+      });
+
+      // 2. Pie / Doughnut Chart: Outcome Distribution
+      if (pieChartInstance) pieChartInstance.destroy();
+      pieChartInstance = new Chart(document.getElementById("pieChart"), {
+        type: "doughnut",
+        data: {
+          labels: ["Passed", "Failed", "Skipped"],
+          datasets: [
+            {
+              data: [sumPassed, sumFailed, sumSkipped],
+              backgroundColor: ["#22c55e", "#ef4444", "#f59e0b"],
+              borderWidth: 0
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: "bottom" }
+          }
+        }
+      });
+
+      // 3. Bar Chart: Daily Passed vs Failed + Defect Count
+      if (barChartInstance) barChartInstance.destroy();
+      barChartInstance = new Chart(document.getElementById("barChart"), {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [
+            {
+              label: "Passed Tests",
+              data: passedData,
+              backgroundColor: "rgba(34, 197, 94, 0.75)",
+              borderRadius: 4
+            },
+            {
+              label: "Failed Tests",
+              data: failedData,
+              backgroundColor: "rgba(239, 68, 68, 0.85)",
+              borderRadius: 4
+            },
+            {
+              label: "Defects Logged",
+              data: defectData,
+              backgroundColor: "#f59e0b",
+              borderRadius: 4
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            x: { stacked: false },
+            y: { beginAtZero: true }
+          }
+        }
+      });
+    }
+
+    document.getElementById("suiteFilter").addEventListener("change", updateDashboard);
+    document.getElementById("daysFilter").addEventListener("change", updateDashboard);
+
+    // Initial render
+    updateDashboard();
+  </script>
+</body>
+</html>
